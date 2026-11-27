@@ -1720,7 +1720,7 @@ fn render_from_current_data(widgets: &LibraryWidgets) {
     let mut entries: Vec<RenderEntry> = Vec::new();
     for (key, bucket) in &groups {
         if grouping != Grouping::None {
-            entries.push(RenderEntry::Header(key.label().to_string()));
+            entries.push(RenderEntry::Header(group_header_label(key, bucket.first().copied(), grouping, server_author_keys)));
         }
         for item in bucket {
             let number = series_number(item, grouping, &data.series).map(str::to_string);
@@ -2185,6 +2185,19 @@ fn group_order_key(item: &Item, grouping: Grouping, server_author_keys: bool, se
     (rank, surname, label, series_position_key(item, grouping, series))
 }
 
+/// The text of a group header. Grouped by author with the server's keys (the same condition that
+/// orders the groups by surname), a named group reads as the server's "Last, First" key, so the
+/// headers appear in the alphabetical order they are sorted in. Everything else, and every name
+/// outside the headers, is shown as before.
+fn group_header_label(key: &GroupKey, first: Option<&Item>, grouping: Grouping, server_author_keys: bool) -> String {
+    if let (Grouping::ByAuthor, true, GroupKey::Named(_), Some(item)) = (grouping, server_author_keys, key, first) {
+        if let Some(sort_name) = named(&item.author_sort) {
+            return sort_name.trim().to_string();
+        }
+    }
+    key.label().to_string()
+}
+
 /// An author or series name, or `None` when there isn't one. Audiobookshelf sends `""` for a book
 /// without either; the sync now stores that as `None`, but books synced before still hold `""`
 /// until their next sync, and they belong at the bottom with the rest, not first under a blank
@@ -2485,6 +2498,21 @@ pub(crate) mod tests {
         let mut by_author = all.clone();
         by_author.sort_by_cached_key(|item| author_sort_key(item, true));
         assert_eq!(titles(&by_author), ["Dune", "A Wizard of Earthsea", "The Hobbit", "Anonymous"], "Herbert, Le Guin, Tolkien, then no author");
+    }
+
+    /// Author group headers read "Last, First" (the order they sort in) when the server's keys are
+    /// in use; every other grouping and the fallback bucket keep their label.
+    #[test]
+    fn author_group_headers_read_last_name_first_with_the_servers_keys() {
+        let book = keyed("Dune", None, Some("Frank Herbert"), Some("Herbert, Frank"));
+        let key = GroupKey::Named("Frank Herbert".to_string());
+        assert_eq!(group_header_label(&key, Some(&book), Grouping::ByAuthor, true), "Herbert, Frank");
+        assert_eq!(group_header_label(&key, Some(&book), Grouping::ByAuthor, false), "Frank Herbert", "no server keys: as shown");
+        assert_eq!(group_header_label(&key, Some(&book), Grouping::BySeries, true), "Frank Herbert");
+        let fallback = GroupKey::Fallback("Unknown author".to_string());
+        assert_eq!(group_header_label(&fallback, Some(&book), Grouping::ByAuthor, true), "Unknown author");
+        let blank = keyed("Dune", None, Some("Frank Herbert"), Some("  "));
+        assert_eq!(group_header_label(&key, Some(&blank), Grouping::ByAuthor, true), "Frank Herbert");
     }
 
     /// Keys on only some books must not be used: one library sorted two ways at once.
