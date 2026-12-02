@@ -272,6 +272,10 @@ msgstr ""
 msgid "Disconnecting"
 msgstr ""
 
+#: app/src/screens/connection.rs app/src/screens/settings.rs
+msgid "Disconnected from {host}"
+msgstr ""
+
 #: app/src/screens/connection.rs app/src/screens/library.rs
 #: app/src/widgets/connection_editors.rs
 msgid "None"
@@ -1039,12 +1043,17 @@ msgstr ""
 msgid "{username} · active"
 msgstr ""
 
+#. TRANSLATORS: Subtitle of a server's row when nobody is signed in to it; tapping the row signs in.
 #: app/src/screens/settings.rs
-msgid "No signed-in account"
+msgid "Signed out"
 msgstr ""
 
 #: app/src/screens/settings.rs
 msgid "Switch to this server"
+msgstr ""
+
+#: app/src/screens/settings.rs
+msgid "Sign In"
 msgstr ""
 
 #: app/src/screens/settings.rs
