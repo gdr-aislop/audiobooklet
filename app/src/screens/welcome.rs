@@ -445,7 +445,7 @@ pub fn build(
         let show_failure = show_failure.clone();
         let on_success = Rc::new(on_success);
         move || {
-            let url = url_row.text().trim().to_string();
+            let url = abs_core::accounts::normalize_url(&url_row.text());
             let password_mode = mode_password.is_active();
             let username = username_row.text().trim().to_string();
             let password = password_row.text().to_string();
@@ -551,7 +551,7 @@ pub fn build(
             mark_invalid(&password_row, false, None);
             mark_invalid(&token_row, false, None);
 
-            let url = url_row.text().trim().to_string();
+            let url = abs_core::accounts::normalize_url(&url_row.text());
             let username = username_row.text().trim().to_string();
 
             let Some(seed) = previous.clone().filter(|_| !password_mode) else {

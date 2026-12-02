@@ -144,10 +144,11 @@ pub enum ReplacementKind {
     NewServer,
 }
 
-/// URLs equal after trimming and dropping trailing slashes — the tolerance a user typing (or
+/// URLs equal after trimming, dropping trailing slashes and adding the https scheme to an address
+/// typed without one — the tolerance a user typing (or
 /// pasting) the same address slightly differently should get. Scheme or host spelling differences
 /// are genuinely different addresses and compare unequal.
-fn normalize_url(url: &str) -> &str {
+pub fn normalize_url(url: &str) -> String {
     servers::normalize_url(url)
 }
 
@@ -205,6 +206,7 @@ pub async fn add_server_and_sign_in(
     settings: &ConnectionSettings,
 ) -> Result<AddedAccount> {
     let url = servers::normalize_url(url);
+    let url = url.as_str();
     let known = servers::find_by_url(pool, url).await?;
 
     // A known server's saved connection settings (custom headers, TLS) apply to this login too.
@@ -318,6 +320,7 @@ async fn relogin_options(pool: &SqlitePool, previous: &ReloginSeed, url: &str, s
 /// changes. A key carries no username to compare until the server has been asked.
 pub async fn api_key_username(pool: &SqlitePool, previous: &ReloginSeed, url: &str, key: &str, settings: &ConnectionSettings) -> Result<String> {
     let url = normalize_url(url);
+    let url = url.as_str();
     let options = relogin_options(pool, previous, url, settings).await;
     Ok(authenticate(url, &options, &SignIn::ApiKey(key)).await?.username)
 }
@@ -339,6 +342,7 @@ pub async fn relogin_with(
     // comparison, the new server row) sees the same canonical form, so a user-typed trailing
     // slash can't fork the flow.
     let url = normalize_url(url);
+    let url = url.as_str();
     // A same-server re-login honors the server's saved connection settings — a self-signed
     // server must be reachable through its own TLS policy, or "sign in again" would be the one
     // flow that breaks exactly where every other call works. Any other case (a different
@@ -699,6 +703,14 @@ mod tests {
             matches!(replacement_kind(&seed, "http://elsewhere/abs", "jane"), Some(ReplacementKind::NewServer)),
             "a different URL is a different server"
         );
+    }
+
+    #[test]
+    fn an_address_typed_without_a_scheme_is_the_https_server() {
+        let seed = ReloginSeed { server_id: "s".into(), account_id: "a".into(), url: "https://audiobooks.dev".into(), username: "jane".into() };
+        assert!(replacement_kind(&seed, "audiobooks.dev", "jane").is_none(), "the same server, typed short");
+        assert!(matches!(replacement_kind(&seed, "audiobooks.dev", "bob"), Some(ReplacementKind::SameServerNewAccount)));
+        assert!(matches!(replacement_kind(&seed, "http://audiobooks.dev", "jane"), Some(ReplacementKind::NewServer)), "a typed http is not https");
     }
 
     #[tokio::test]
