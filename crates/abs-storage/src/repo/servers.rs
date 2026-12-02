@@ -54,9 +54,15 @@ pub async fn find_by_url(pool: &SqlitePool, url: &str) -> Result<Vec<Server>> {
 }
 
 /// A server address as typed, in the form it's compared and stored in: surrounding spaces and
-/// trailing slashes don't make a different server.
-pub fn normalize_url(url: &str) -> &str {
-    url.trim().trim_end_matches('/')
+/// trailing slashes don't make a different server, and an address typed without a scheme
+/// ("audiobooks.dev") is an https one. An address that names a scheme keeps it.
+pub fn normalize_url(url: &str) -> String {
+    let url = url.trim().trim_end_matches('/');
+    if url.is_empty() || url.contains("://") {
+        url.to_string()
+    } else {
+        format!("https://{url}")
+    }
 }
 
 pub async fn remove(pool: &SqlitePool, id: &str) -> Result<()> {
@@ -163,6 +169,15 @@ mod tests {
         let pool = connect_and_migrate(&path).await.unwrap();
         std::mem::forget(tmp);
         pool
+    }
+
+    #[test]
+    fn an_address_without_a_scheme_is_https() {
+        assert_eq!(normalize_url("audiobooks.dev"), "https://audiobooks.dev");
+        assert_eq!(normalize_url("  abs.example.org:13378/audiobookshelf/ "), "https://abs.example.org:13378/audiobookshelf");
+        assert_eq!(normalize_url("http://192.168.1.20:13378/"), "http://192.168.1.20:13378", "a typed scheme is kept");
+        assert_eq!(normalize_url("HTTPS://Abs.Example.org"), "HTTPS://Abs.Example.org");
+        assert_eq!(normalize_url("   "), "", "nothing typed stays nothing");
     }
 
     #[tokio::test]
