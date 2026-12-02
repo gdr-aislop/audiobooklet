@@ -33,8 +33,19 @@ enum AuthMode {
 
 pub struct WelcomeScreen {
     pub root: gtk4::Widget,
+    url_row: adw::EntryRow,
+    username_row: adw::EntryRow,
     #[cfg(test)]
     hooks: TestHooks,
+}
+
+impl WelcomeScreen {
+    /// Fills in the server address (a signed-out server's, from Settings) and puts the cursor on
+    /// the username, the first thing still to type. The address stays editable.
+    pub fn prefill_address(&self, url: &str) {
+        self.url_row.set_text(url);
+        self.username_row.grab_focus();
+    }
 }
 
 #[cfg(test)]
@@ -653,6 +664,8 @@ pub fn build(
 
     WelcomeScreen {
         root: scroller.upcast(),
+        url_row: url_row.clone(),
+        username_row: username_row.clone(),
         #[cfg(test)]
         hooks,
     }

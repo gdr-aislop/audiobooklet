@@ -280,6 +280,10 @@ msgstr "Rozłącz"
 msgid "Disconnecting"
 msgstr "Rozłączanie"
 
+#: app/src/screens/connection.rs app/src/screens/settings.rs
+msgid "Disconnected from {host}"
+msgstr "Rozłączono z {host}"
+
 #: app/src/screens/connection.rs app/src/screens/library.rs
 #: app/src/widgets/connection_editors.rs
 msgid "None"
@@ -1070,13 +1074,18 @@ msgstr "Serwery"
 msgid "{username} · active"
 msgstr "{username} · aktywny"
 
+#. TRANSLATORS: Subtitle of a server's row when nobody is signed in to it; tapping the row signs in.
 #: app/src/screens/settings.rs
-msgid "No signed-in account"
-msgstr "Brak zalogowanego konta"
+msgid "Signed out"
+msgstr "Wylogowano"
 
 #: app/src/screens/settings.rs
 msgid "Switch to this server"
 msgstr "Przełącz na ten serwer"
+
+#: app/src/screens/settings.rs
+msgid "Sign In"
+msgstr "Zaloguj"
 
 #: app/src/screens/settings.rs
 msgid "Sign Out"
@@ -1938,6 +1947,9 @@ msgstr "Biblioteka pogrupowana według autorów"
 #: app/assets/io.github.gdr_aislop.audiobooklet.metainfo.xml
 msgid "Book details"
 msgstr "Szczegóły książki"
+
+#~ msgid "No signed-in account"
+#~ msgstr "Brak zalogowanego konta"
 
 #~ msgid ""
 #~ "Use a client certificate for mTLS — a .p12/.pfx bundle and its export "

@@ -338,6 +338,7 @@ pub(crate) fn show_add_server(
     pool: SqlitePool,
     paths: abs_storage::AppPaths,
     playback_settings: abs_core::settings::PlaybackSettings,
+    prefill_url: Option<&str>,
 ) {
     // Captured before the swap: Cancel restores this exact widget, so the shell keeps its state
     // (open tab, scroll positions) — the same policy as collapsing the full player. The
@@ -381,6 +382,9 @@ pub(crate) fn show_add_server(
         },
         Some(on_cancel),
     );
+    if let Some(url) = prefill_url {
+        screen.prefill_address(url);
+    }
     crate::widgets::swap_content(window, &screen.root);
 }
 
@@ -397,6 +401,17 @@ pub(crate) fn show_main_or_welcome(
     playback_settings: abs_core::settings::PlaybackSettings,
 ) {
     show_main_or_welcome_on(window, pool, paths, playback_settings, None);
+}
+
+thread_local! {
+    /// A message for the next shell built by [`show_main_or_welcome_on`]: the screen that asked
+    /// for the rebuild is gone by then, so its toast has to wait for the new one.
+    static PENDING_TOAST: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Queues `message` to be toasted once the shell has been rebuilt (see [`PENDING_TOAST`]).
+pub(crate) fn toast_after_rebuild(message: String) {
+    PENDING_TOAST.with(|pending| *pending.borrow_mut() = Some(message));
 }
 
 /// [`show_main_or_welcome`], opening the main shell on `tab` (a page name such as `"settings"`)
@@ -426,13 +441,22 @@ pub(crate) fn show_main_or_welcome_on(
                     Err(problem) => return show_problem(&window_for_callback, problem, Some(paths)),
                 };
                 crate::widgets::swap_content(&window_for_callback, &main_window.root);
+                if let Some(message) = PENDING_TOAST.with(|pending| pending.borrow_mut().take()) {
+                    // The shell's root is its toast overlay (see `main_window::build`).
+                    if let Some(overlay) = main_window.root.downcast_ref::<adw::ToastOverlay>() {
+                        overlay.add_toast(adw::Toast::new(&message));
+                    }
+                }
                 retain_main_window(main_window);
                 if let Some(tab) = tab {
                     use gtk4::prelude::ToVariant;
                     let _ = WidgetExt::activate_action(&window_for_callback, "win.switch-tab", Some(&tab.to_variant()));
                 }
             }
-            None => show_welcome(&window_for_callback, pool, paths, playback_settings, None),
+            None => {
+                PENDING_TOAST.with(|pending| pending.borrow_mut().take());
+                show_welcome(&window_for_callback, pool, paths, playback_settings, None)
+            }
         }
     });
 }

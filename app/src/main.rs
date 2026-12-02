@@ -369,6 +369,7 @@ mod tests {
         (settings_servers_menu_actions_rebuild_the_shell, crate::screens::settings::tests::run_servers_menu_actions_rebuild_the_shell),
         (settings_signing_out_of_the_active_account_lands_on_another, crate::screens::settings::tests::run_signing_out_of_the_active_account_lands_on_another),
         (settings_add_server_row_opens_welcome_and_cancels_back, crate::screens::settings::tests::run_add_server_row_opens_welcome_and_cancels_back),
+        (settings_a_signed_out_server_offers_signing_in, crate::screens::settings::tests::run_a_signed_out_server_offers_signing_in),
         (settings_failed_setting_saves_toast, crate::screens::settings::tests::run_failed_setting_saves_toast),
         (offline_mode_failed_persist_is_reported, crate::offline_mode::tests::run_failed_persist_is_reported),
         (connection_page_url_info_disconnect_and_back, crate::screens::connection::tests::run_url_info_disconnect_and_back),

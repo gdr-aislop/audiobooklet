@@ -368,6 +368,7 @@ pub fn build(
         let toast_overlay = toast_overlay.clone();
         move |_| {
             let Some(account) = account.clone() else { return };
+            let host = host_of(&server.url).to_string();
             let window = window.clone();
             let on_session_changed = on_session_changed.clone();
             let pool = pool.clone();
@@ -386,11 +387,13 @@ pub fn build(
                     let account_id = account.id.clone();
                     let on_session_changed = on_session_changed.clone();
                     let toast_overlay = toast_overlay.clone();
+                    let host = host.clone();
                     glib::spawn_future_local(async move {
                         if let Err(err) = abs_core::accounts::sign_out(&pool, &account_id, crate::password_keyring::store().as_ref()).await {
                             crate::error_reporting::report_background_error(&toast_overlay, &tr("Disconnecting"), err);
                             return;
                         }
+                        crate::application::toast_after_rebuild(tr_args("Disconnected from {host}", &[("host", host.as_str())]));
                         on_session_changed();
                     });
                 }),

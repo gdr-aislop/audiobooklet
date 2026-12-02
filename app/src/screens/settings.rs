@@ -62,6 +62,7 @@ pub struct SettingsHooks {
 pub struct ServerRowHooks {
     pub row: adw::ActionRow,
     pub switch_item: gtk4::Button,
+    pub sign_in_item: gtk4::Button,
     pub sign_out_item: gtk4::Button,
     pub remove_item: gtk4::Button,
 }
@@ -164,8 +165,10 @@ pub fn build(
             // TRANSLATORS: Subtitle of a server's row. {username} is the account signed in on that server; "active" marks the server in use.
             Some(account) if is_active_server => tr_args("{username} · active", &[("username", account.username.as_str())]),
             Some(account) => account.username.clone(),
-            None => tr("No signed-in account"),
+            // TRANSLATORS: Subtitle of a server's row when nobody is signed in to it; tapping the row signs in.
+            None => tr("Signed out"),
         };
+        let signed_out = accounts.is_empty();
         let row = adw::ActionRow::builder().title(host_of(&server.url)).subtitle(&subtitle).build();
 
         let menu_box = gtk4::Box::builder().orientation(gtk4::Orientation::Vertical).build();
@@ -179,6 +182,17 @@ pub fn build(
             .height_request(44)
             .build();
         switch_item.set_sensitive(!is_active_server && !accounts.is_empty());
+        switch_item.set_visible(!signed_out);
+
+        // A server nobody is signed in to: signing in is the way forward, so it leads the menu
+        // and the two items that need an account are hidden rather than left dead.
+        let sign_in_item = gtk4::Button::builder()
+            .label(tr("Sign In"))
+            .css_classes(["flat"])
+            .height_request(44)
+            .visible(signed_out)
+            .build();
+        menu_box.append(&sign_in_item);
         menu_box.append(&switch_item);
 
         let sign_out_item = gtk4::Button::builder()
@@ -187,6 +201,7 @@ pub fn build(
             .height_request(44)
             .build();
         sign_out_item.set_sensitive(!accounts.is_empty());
+        sign_out_item.set_visible(!signed_out);
         menu_box.append(&sign_out_item);
 
         // Not `flat`: with `destructive-action` that draws the label in the popover's own
@@ -212,15 +227,34 @@ pub fn build(
         menu_button.set_popover(Some(&gtk4::Popover::builder().child(&menu_box).build()));
         row.add_suffix(&menu_button);
 
-        // Tapping the row's body (not the ⋯ menu) pushes the server's Connection page.
+        // Tapping the row's body (not the ⋯ menu) pushes the server's Connection page — or, for a
+        // server nobody is signed in to, goes straight to signing in, the only thing to do there.
         row.set_activatable(true);
         row.connect_activated({
             let pool = pool.clone();
+            let paths = paths.clone();
             let window = window.clone();
             let server = server.clone();
             let account = shown_account.cloned();
             let on_session_changed = on_session_changed.clone();
-            move |_| push_connection(&pool, &server, account.clone(), &window, &on_session_changed)
+            move |_| {
+                if account.is_none() {
+                    crate::application::show_add_server(&window, pool.clone(), paths.clone(), playback_settings, Some(&server.url));
+                } else {
+                    push_connection(&pool, &server, account.clone(), &window, &on_session_changed);
+                }
+            }
+        });
+        sign_in_item.connect_clicked({
+            let pool = pool.clone();
+            let paths = paths.clone();
+            let window = window.clone();
+            let url = server.url.clone();
+            let menu_button = menu_button.clone();
+            move |_| {
+                menu_button.popdown();
+                crate::application::show_add_server(&window, pool.clone(), paths.clone(), playback_settings, Some(&url));
+            }
         });
 
         servers_group.add(&row);
@@ -261,9 +295,11 @@ pub fn build(
                 let window = window.clone();
                 let account_id = account.id.clone();
                 let username = account.username.clone();
+                let sign_out_host = host_of(&server.url).to_string();
                 let was_active = account.is_active;
                 let toast_overlay = toast_overlay.clone();
                 move |_| {
+                    let sign_out_host = sign_out_host.clone();
                     let dialog_window = window.clone();
                     let pool = pool.clone();
                     let paths = paths.clone();
@@ -290,11 +326,13 @@ pub fn build(
                                 let window = window.clone();
                                 let account_id = account_id.clone();
                                 let toast_overlay = toast_overlay.clone();
+                                let sign_out_host = sign_out_host.clone();
                                 glib::spawn_future_local(async move {
                                     if let Err(err) = abs_core::accounts::sign_out(&pool, &account_id, crate::password_keyring::store().as_ref()).await {
                                         crate::error_reporting::report_background_error(&toast_overlay, &tr("Signing out"), err);
                                         return;
                                     }
+                                    crate::application::toast_after_rebuild(tr_args("Disconnected from {host}", &[("host", sign_out_host.as_str())]));
                                     // A server that isn't the active one: the rebuilt shell opens on Settings, where the
                                     // user was, instead of Home.
                                     crate::application::show_main_or_welcome_on(&window, pool, paths, playback_settings, (!was_active).then_some("settings"));
@@ -377,6 +415,7 @@ pub fn build(
         server_rows_hooks.push(ServerRowHooks {
             row: row.clone(),
             switch_item,
+            sign_in_item,
             sign_out_item,
             remove_item,
         });
@@ -391,7 +430,7 @@ pub fn build(
         let pool = pool.clone();
         let paths = paths.clone();
         let window = window.clone();
-        move |_| crate::application::show_add_server(&window, pool.clone(), paths.clone(), playback_settings)
+        move |_| crate::application::show_add_server(&window, pool.clone(), paths.clone(), playback_settings, None)
     });
     servers_group.add(&add_server_row);
     page.add(&servers_group);
@@ -1682,6 +1721,79 @@ pub(crate) mod tests {
             },
             Duration::from_secs(10),
         );
+    }
+
+    /// A server nobody is signed in to is not a dead end: its row says "Signed out", its menu
+    /// leads with Sign In (hiding the items that need an account), and tapping the row opens the
+    /// sign-in screen with the address filled in and a Cancel back to Settings.
+    pub(crate) fn run_a_signed_out_server_offers_signing_in(runtime: &tokio::runtime::Runtime) {
+        let pool = runtime.block_on(crate::test_support::pool());
+        let mut servers = vec![seed_active_session(runtime, &pool, "http://127.0.0.1:1", "jane")];
+        let signed_out = runtime.block_on(async {
+            let id = abs_storage::repo::servers::add(&pool, "https://audiobooks.dev").await.unwrap();
+            abs_storage::repo::servers::get(&pool, &id).await.unwrap()
+        });
+        servers.push((signed_out, Vec::new()));
+        let controller = crate::player::PlayerController::new(pool.clone(), crate::test_support::test_paths(), test_backend(), |_| {});
+        let app_window = adw::ApplicationWindow::builder().build();
+        let screen = build(
+            pool.clone(),
+            controller,
+            test_download_manager(pool.clone()),
+            abs_core::settings::PlaybackSettings::default(),
+            crate::low_memory_mode::LowMemoryModeState::new(pool.clone()),
+            abs_core::settings::Theme::default(),
+            crate::test_support::test_paths(),
+            servers,
+            app_window.clone(),
+        );
+        let row = &screen.hooks.server_rows[1];
+        assert_eq!(row.row.subtitle().as_deref(), Some("Signed out"));
+        // The widgets' own flag (the menu is a closed popover, so "is it on screen" says nothing).
+        let own = |button: &gtk4::Button| button.property::<bool>("visible");
+        assert!(own(&row.sign_in_item) && own(&row.remove_item));
+        assert!(!own(&row.switch_item) && !own(&row.sign_out_item), "items that need an account are hidden, not left dead");
+        let signed_in = &screen.hooks.server_rows[0];
+        assert!(!own(&signed_in.sign_in_item), "a server with an account has no Sign In item");
+
+        let old_root = screen.root.clone();
+        app_window.set_content(Some(&old_root));
+        adw::prelude::ActionRowExt::activate(&row.row);
+        pump_until(
+            {
+                let old_root = old_root.clone();
+                let app_window = app_window.clone();
+                move || app_window.content().as_ref() != Some(&old_root)
+            },
+            Duration::from_secs(5),
+        );
+        let content = app_window.content().expect("tapping the row opens the sign-in screen");
+        app_window.present();
+        pump_until(|| app_window.is_mapped(), Duration::from_secs(5));
+        let mut texts = Vec::new();
+        collect_entry_texts(&content, &mut texts);
+        assert!(texts.iter().any(|text| text == "https://audiobooks.dev"), "the address is filled in: {texts:?}");
+        let cancel = find_button_with_label(&content, "Cancel").expect("Cancel goes back to Settings");
+        cancel.emit_clicked();
+        pump_until(
+            {
+                let old_root = old_root.clone();
+                let app_window = app_window.clone();
+                move || app_window.content().as_ref() == Some(&old_root)
+            },
+            Duration::from_secs(10),
+        );
+    }
+
+    fn collect_entry_texts(widget: &gtk4::Widget, out: &mut Vec<String>) {
+        if let Some(entry) = widget.downcast_ref::<adw::EntryRow>() {
+            out.push(entry.text().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(current) = child {
+            collect_entry_texts(&current, out);
+            child = current.next_sibling();
+        }
     }
 
     /// `seed_active_session` for a *second* server: its account is created but never activated, the
