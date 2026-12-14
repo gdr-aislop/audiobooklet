@@ -22,6 +22,22 @@ pub async fn pool() -> SqlitePool {
 
 /// A fresh, tempdir-rooted `AppPaths` for tests that construct a `PlayerController` directly
 /// (cover-art caching needs somewhere to write) — same leak-the-tempdir approach as `pool()`.
+/// Makes every later database call on `pool` fail, for the "the database broke" scenarios.
+///
+/// `Pool::close` marks the pool closed when it first runs, then waits for every connection to come
+/// back, and sqlx 0.9 waits for all of them at once. Awaiting it on the UI thread (`block_on`) can
+/// therefore wait on a task that is itself waiting for this thread, so the close is started on the
+/// runtime and only the "marked closed" part is waited for.
+pub fn close_pool_for_failure(runtime: &tokio::runtime::Runtime, pool: &SqlitePool) {
+    let closing = pool.clone();
+    runtime.spawn(async move { closing.close().await });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !pool.is_closed() {
+        assert!(Instant::now() < deadline, "the pool was never marked closed");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 pub fn test_paths() -> abs_storage::AppPaths {
     let tmp = tempfile::tempdir().unwrap();
     let paths = abs_storage::AppPaths::rooted_at(tmp.path().join("data"), tmp.path().join("cache"), tmp.path().join("state"));

@@ -240,7 +240,11 @@ pub(crate) async fn open(paths: abs_storage::AppPaths) -> Result<AppState, Start
     let low_memory_mode = abs_core::settings::load_low_memory_mode(&pool).await.unwrap_or(false);
     tracing::info!(low_memory_mode, "loaded the low memory mode setting");
     let pool = if low_memory_mode {
-        pool.close().await;
+        // Bounded: closing waits for every connection to come back, and nothing else is using the
+        // pool yet, but a start-up that can't hang is worth one line.
+        if tokio::time::timeout(std::time::Duration::from_secs(3), pool.close()).await.is_err() {
+            tracing::warn!("closing the first database pool took over 3 s; going on without waiting");
+        }
         tracing::info!("low memory mode: opening the database with fewer connections and a small page cache");
         abs_storage::connect_and_migrate_with(&db_path, abs_storage::DbProfile::LowMemory).await.map_err(storage)?
     } else {
