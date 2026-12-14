@@ -282,6 +282,7 @@ impl GstBackend {
         let pipeline = gst::ElementFactory::make("playbin").build()?;
         let connection_properties = std::sync::Arc::new(std::sync::Mutex::new(ConnectionProperties::default()));
         connect_source_setup(&pipeline, connection_properties.clone());
+        apply_pitch_preservation(&pipeline);
         match sink_element_name {
             Some(sink_name) => {
                 let sink = gst::ElementFactory::make(sink_name).build()?;
@@ -308,6 +309,19 @@ impl GstBackend {
 
     fn bus(&self) -> gst::Bus {
         self.pipeline.bus().expect("a playbin pipeline always has a bus")
+    }
+}
+
+/// Wires `playbin`'s `audio-filter` property to `scaletempo`, so a playback rate change
+/// time-stretches the audio instead of resampling it. Without a filter, a non-1.0 rate (a speed
+/// change is a seek with a rate, see [`AudioBackend::set_speed`]) is applied by the audio sink,
+/// which speeds the samples up and raises their pitch, turning an audiobook narrator into a
+/// chipmunk. `scaletempo` is part of gst-plugins-good (a documented runtime dependency); where
+/// it is missing, playback still works, just with the pitch shift.
+fn apply_pitch_preservation(pipeline: &gst::Element) {
+    match gst::ElementFactory::make("scaletempo").build() {
+        Ok(filter) => pipeline.set_property("audio-filter", &filter),
+        Err(err) => tracing::warn!(%err, "scaletempo isn't available; changing playback speed will change pitch"),
     }
 }
 
@@ -723,6 +737,17 @@ mod tests {
     fn backend() -> GstBackend {
         init().expect("gstreamer should initialize in this environment");
         GstBackend::new_with_sink("fakesink").expect("build a playbin with a fake sink")
+    }
+
+    /// Speed changes are seeks with a new rate. Without an audio filter, the sink resamples the
+    /// stream faster and the pitch rises with the speed; `scaletempo` time-stretches instead.
+    /// Pins the filter against the real element.
+    #[test]
+    fn the_backend_installs_the_pitch_preserving_audio_filter() {
+        let player = backend();
+        let filter = player.pipeline.property::<Option<gst::Element>>("audio-filter");
+        let filter = filter.expect("playbin should have an audio filter so speed changes keep their pitch");
+        assert_eq!(filter.factory().map(|factory| factory.name().to_string()).as_deref(), Some("scaletempo"));
     }
 
     /// Block until the pipeline leaves the ASYNC state (i.e. `PAUSED`/`PLAYING` actually took
