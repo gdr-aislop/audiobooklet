@@ -55,25 +55,6 @@ updates:
       # GStreamer (built on the same glib as gtk-rs, so it moves with it)
       - dependency-name: "gstreamer*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # The Audiobookshelf API client is generated at build time: progenitor, its runtime
-      # progenitor-client (which hands reqwest's types to ours), reqwest, and the crates that
-      # turn the spec into code (openapiv3, schemars, syn, prettyplease) go together
-      - dependency-name: "progenitor*"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "reqwest"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "openapiv3"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "schemars"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "syn"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "prettyplease"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      # The database layer: a new sqlx changes how the database is opened and migrated, and
-      # needs trying against real users' databases
-      - dependency-name: "sqlx*"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
       # The keyring (needs a "Remember password" check on a device; needs rustc 1.95, so the
       # Flatpak must stay on GNOME 49+ / freedesktop 25.08+) and the crates that link the
       # system's libpulse and gettext
