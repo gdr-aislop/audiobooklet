@@ -50,7 +50,8 @@ minidumper.workspace = true
 # Remembered passwords live in the desktop keyring: the Secret Service on the host, the Secret
 # portal inside Flatpak. Pure Rust, so no new system library for the AppImage. See
 # `password_keyring.rs`.
-# Stay on 0.5: 0.6 needs rustc 1.92 (see sqlx in the workspace Cargo.toml).
+# 0.7 needs rustc 1.95: fine for the .deb and AppImage (rustup stable) and for the Flatpak on
+# GNOME 50 (rust-stable 1.98). Don't move the Flatpak back below GNOME 49 / freedesktop 25.08.
 oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
 # Listening sessions are dated on the local calendar (a pause past midnight starts a new one).
 chrono.workspace = true
