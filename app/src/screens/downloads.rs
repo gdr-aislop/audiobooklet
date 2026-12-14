@@ -701,7 +701,7 @@ pub(crate) mod tests {
         let hooks = screen.test_hooks();
         pump_until(|| hooks.list_box.row_at_index(0).is_some(), Duration::from_secs(5));
 
-        runtime.block_on(pool.close());
+        crate::test_support::close_pool_for_failure(runtime, &pool);
 
         let row = hooks.list_box.row_at_index(0).unwrap();
         crate::widgets::find_descendant::<gtk4::Button>(row.upcast_ref()).expect("the row's Remove button").emit_clicked();

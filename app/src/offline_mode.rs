@@ -136,7 +136,7 @@ pub(crate) mod tests {
             move |err| reported.borrow_mut().push(err.to_string())
         });
 
-        runtime.block_on(pool.close());
+        crate::test_support::close_pool_for_failure(runtime, &pool);
         state.set(true);
         assert!(state.get(), "the toggle takes effect in memory even though the write fails");
 

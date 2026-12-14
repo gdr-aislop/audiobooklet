@@ -1403,7 +1403,7 @@ pub(crate) mod tests {
         window.present();
         pump_until(|| window.is_mapped(), Duration::from_secs(5));
 
-        runtime.block_on(pool.close());
+        crate::test_support::close_pool_for_failure(runtime, &pool);
 
         screen.hooks.theme_row.set_selected(2); // Dark
         pump_until(|| crate::test_support::any_label_reads(&screen.root, "Saving the theme failed — try again"), Duration::from_secs(5));

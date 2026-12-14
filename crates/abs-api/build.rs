@@ -7,10 +7,9 @@ fn main() {
     let src = fs::read_to_string(spec_path).expect("read vendored openapi spec");
     let spec: openapiv3::OpenAPI = serde_json::from_str(&src).expect("parse openapi spec");
 
-    let mut generator = progenitor::Generator::default();
-    let tokens = generator
-        .generate_tokens(&spec)
+    let generator = progenitor::Generator::build(&progenitor::GenerationSettings::default(), &spec)
         .expect("generate client from openapi spec");
+    let tokens = generator.generate_sdk().into_stream();
     let ast: syn::File = syn::parse2(tokens).expect("parse generated tokens as a syn::File");
     let content = prettyplease::unparse(&ast);
 
