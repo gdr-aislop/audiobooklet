@@ -29,7 +29,7 @@ pub async fn rebase_paths(pool: &SqlitePool, from: &Path, to: &Path) -> Result<u
         let sql = format!(
             "UPDATE {table} SET {column} = ?1 || substr({column}, length(?2) + 1) WHERE substr({column}, 1, length(?2)) = ?2"
         );
-        changed += sqlx::query(&sql).bind(&to).bind(&from).execute(&mut *tx).await?.rows_affected();
+        changed += sqlx::query(sqlx::AssertSqlSafe(sql)).bind(&to).bind(&from).execute(&mut *tx).await?.rows_affected();
     }
     tx.commit().await?;
     Ok(changed)

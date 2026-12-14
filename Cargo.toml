@@ -52,7 +52,7 @@ minidumper = "0.11"
 # Storage
 # Stay on 0.8 for now: 0.9 changes how the database is opened and migrated and needs trying on real
 # databases. (Its rustc 1.94 no longer blocks it: the Flatpak builds on GNOME 50, whose rust-stable is 1.98.)
-sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono", "uuid", "migrate"] }
 directories = "6"
 # `fs` backs the free-space check the download sheet's size estimates are compared against
 # (statvfs); rustix is already in the tree via the gtk stack, so this adds no new compile cost.
