@@ -56,13 +56,11 @@ updates:
       - dependency-name: "gstreamer*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       # The keyring (needs a "Remember password" check on a device; needs rustc 1.95, so the
-      # Flatpak must stay on GNOME 49+ / freedesktop 25.08+) and the crates that link the
-      # system's libpulse and gettext
+      # Flatpak must stay on GNOME 49+ / freedesktop 25.08+) and the crate that links the
+      # system's libpulse
       - dependency-name: "oo7"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "libpulse*"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "gettext*"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
