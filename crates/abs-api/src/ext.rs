@@ -10,6 +10,8 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use progenitor_client::ClientInfo;
+
 use crate::Client;
 
 #[derive(Debug, Serialize)]
@@ -1813,7 +1815,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let result = client.get_libraries().await;
         assert!(result.is_err(), "a request with no Authorization header should not match the mock");
     }
@@ -1835,7 +1837,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let result = client.login("jane", "hunter2").await.unwrap();
 
         assert_eq!(result.user_id, "user-1");
@@ -1853,7 +1855,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.login("jane", "wrong").await.unwrap_err();
         assert!(matches!(err, LoginError::InvalidCredentials));
     }
@@ -1870,7 +1872,7 @@ mod tests {
                 .respond_with(ResponseTemplate::new(status).set_body_string(body))
                 .mount(&server)
                 .await;
-            Client::new(&server.uri()).login("jane", "hunter2").await.unwrap_err()
+            Client::new(&server.uri()).unwrap().login("jane", "hunter2").await.unwrap_err()
         }
 
         assert!(matches!(login_answering(500, "").await, LoginError::HttpStatus(500)));
@@ -1887,7 +1889,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("POST")).and(path("/auth/refresh")).respond_with(ResponseTemplate::new(403)).mount(&server).await;
         Mock::given(method("GET")).and(path("/api/me")).respond_with(ResponseTemplate::new(502)).mount(&server).await;
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         assert!(matches!(client.refresh("r").await.unwrap_err(), LoginError::Blocked(403)));
         assert!(matches!(client.whoami().await.unwrap_err(), LoginError::HttpStatus(502)));
     }
@@ -1915,7 +1917,7 @@ mod tests {
     async fn whoami_on_something_that_is_not_a_user_is_an_unexpected_response() {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/me")).respond_with(ResponseTemplate::new(200).set_body_string("<html>hello</html>")).mount(&server).await;
-        let err = Client::new(&server.uri()).whoami().await.unwrap_err();
+        let err = Client::new(&server.uri()).unwrap().whoami().await.unwrap_err();
         assert!(matches!(err, LoginError::UnexpectedResponse(_)), "{err:?}");
     }
 
@@ -1946,7 +1948,7 @@ mod tests {
     async fn connection_refused_surfaces_as_connect_error_with_details() {
         // Nothing listens on this address, so this fails immediately without any real network —
         // fast and hermetic, unlike the TLS test below.
-        let client = Client::new("http://127.0.0.1:1");
+        let client = Client::new("http://127.0.0.1:1").unwrap();
         let err = client.login("jane", "hunter2").await.unwrap_err();
         assert!(matches!(err, LoginError::Connect(_)), "got {err:?}");
         assert!(err.details().is_some(), "a Connect error should carry raw details");
@@ -1959,7 +1961,7 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn untrusted_certificate_surfaces_as_tls_error_with_details() {
-        let client = Client::new("https://self-signed.badssl.com");
+        let client = Client::new("https://self-signed.badssl.com").unwrap();
         let err = client.login("jane", "hunter2").await.unwrap_err();
         assert!(matches!(err, LoginError::Tls(_)), "got {err:?}");
         let details = err.details().expect("a Tls error should carry raw details");
@@ -1977,7 +1979,7 @@ mod tests {
     #[ignore]
     async fn get_item_playback_info_against_the_live_demo_server() {
         const DEMO_SERVER_URL: &str = "https://audiobooks.dev/audiobookshelf";
-        let login = Client::new(DEMO_SERVER_URL).login("demo", "demo").await.unwrap();
+        let login = Client::new(DEMO_SERVER_URL).unwrap().login("demo", "demo").await.unwrap();
         let api = Client::with_bearer_token(DEMO_SERVER_URL, &login.access_token).unwrap();
 
         let libraries = api.get_libraries().await.unwrap().into_inner().libraries;
@@ -2003,7 +2005,7 @@ mod tests {
     #[ignore]
     async fn update_media_progress_against_the_live_demo_server() {
         const DEMO_SERVER_URL: &str = "https://audiobooks.dev/audiobookshelf";
-        let login = Client::new(DEMO_SERVER_URL).login("demo", "demo").await.unwrap();
+        let login = Client::new(DEMO_SERVER_URL).unwrap().login("demo", "demo").await.unwrap();
         let api = Client::with_bearer_token(DEMO_SERVER_URL, &login.access_token).unwrap();
 
         let libraries = api.get_libraries().await.unwrap().into_inner().libraries;
@@ -2032,7 +2034,7 @@ mod tests {
     #[ignore]
     async fn get_media_progress_against_the_live_demo_server() {
         const DEMO_SERVER_URL: &str = "https://audiobooks.dev/audiobookshelf";
-        let login = Client::new(DEMO_SERVER_URL).login("demo", "demo").await.unwrap();
+        let login = Client::new(DEMO_SERVER_URL).unwrap().login("demo", "demo").await.unwrap();
         let api = Client::with_bearer_token(DEMO_SERVER_URL, &login.access_token).unwrap();
 
         let libraries = api.get_libraries().await.unwrap().into_inner().libraries;
@@ -2057,7 +2059,7 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({ "results": results })))
             .mount(&server)
             .await;
-        Client::new(&server.uri()).get_library_items_with_media("lib-1").await.unwrap()
+        Client::new(&server.uri()).unwrap().get_library_items_with_media("lib-1").await.unwrap()
     }
 
     /// Everything the list returns beyond the basics is kept: Book Details facts, the total size,
@@ -2152,7 +2154,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let items = client.get_library_items_with_media("lib-1").await.unwrap();
 
         assert_eq!(items.len(), 1);
@@ -2180,7 +2182,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let items = client.get_library_items_with_media("lib-1").await.unwrap();
 
         assert_eq!(items.len(), 1);
@@ -2202,7 +2204,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let items = client.get_library_items_with_media("lib-1").await.unwrap();
 
         assert_eq!((items[0].author.as_deref(), items[0].narrator.as_deref(), items[0].series_name.as_deref()), (None, None, None));
@@ -2226,7 +2228,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let items = client.get_library_items_with_media("lib-1").await.unwrap();
 
         assert_eq!(items.len(), 1, "only the well-formed item should survive");
@@ -2243,7 +2245,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_library_items_with_media("lib-1").await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_)));
     }
@@ -2266,7 +2268,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let series = client.get_library_series_summaries("lib-1").await.unwrap();
 
         assert_eq!(series.len(), 1);
@@ -2305,7 +2307,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let series = Client::new(&server.uri()).get_library_series_summaries("lib-1").await.unwrap();
+        let series = Client::new(&server.uri()).unwrap().get_library_series_summaries("lib-1").await.unwrap();
 
         let ids: Vec<&str> = series[0].books.iter().map(|book| book.item_id.as_str()).collect();
         assert_eq!(ids, ["item-1", "item-2", "item-3"], "the server's order is kept");
@@ -2333,7 +2335,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let series = Client::new(&server.uri()).get_library_series_summaries("lib-1").await.unwrap();
+        let series = Client::new(&server.uri()).unwrap().get_library_series_summaries("lib-1").await.unwrap();
 
         assert_eq!(series.len(), SERIES_PAGE_SIZE + 1);
         assert_eq!(series.last().unwrap().name, "Last");
@@ -2363,7 +2365,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let sequences = Client::new(&server.uri()).get_series_book_sequences("lib-1", "series-1").await.unwrap();
+        let sequences = Client::new(&server.uri()).unwrap().get_series_book_sequences("lib-1", "series-1").await.unwrap();
 
         let as_text: Vec<(&str, Option<&str>)> = sequences.iter().map(|(id, seq)| (id.as_str(), seq.as_deref())).collect();
         assert_eq!(
@@ -2377,12 +2379,12 @@ mod tests {
     async fn get_series_book_sequences_propagates_server_errors() {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/libraries/lib-1/items")).respond_with(ResponseTemplate::new(500)).mount(&server).await;
-        let result = Client::new(&server.uri()).get_series_book_sequences("lib-1", "series-1").await;
+        let result = Client::new(&server.uri()).unwrap().get_series_book_sequences("lib-1", "series-1").await;
         assert!(matches!(result, Err(LibraryItemsError::UnexpectedResponse(_))));
 
         let denied = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/libraries/lib-1/items")).respond_with(ResponseTemplate::new(401)).mount(&denied).await;
-        assert!(matches!(Client::new(&denied.uri()).get_series_book_sequences("lib-1", "series-1").await, Err(LibraryItemsError::Unauthorized(401))));
+        assert!(matches!(Client::new(&denied.uri()).unwrap().get_series_book_sequences("lib-1", "series-1").await, Err(LibraryItemsError::Unauthorized(401))));
     }
 
     #[tokio::test]
@@ -2403,7 +2405,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let series = client.get_library_series_summaries("lib-1").await.unwrap();
 
         assert_eq!(series.len(), 1, "the id-less series must be skipped entirely, not just its malformed book");
@@ -2421,7 +2423,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_library_series_summaries("lib-1").await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_)));
     }
@@ -2442,7 +2444,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
 
         assert_eq!(info.audio_files.len(), 2);
@@ -2462,7 +2464,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
         assert!(info.audio_files.is_empty());
     }
@@ -2483,7 +2485,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
 
         assert_eq!(info.audio_files.len(), 1);
@@ -2499,7 +2501,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_item_playback_info("item-1").await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_)));
     }
@@ -2519,7 +2521,7 @@ mod tests {
             })))
             .mount(&server)
             .await;
-        let info = Client::new(&server.uri()).get_item_playback_info("item-1").await.unwrap();
+        let info = Client::new(&server.uri()).unwrap().get_item_playback_info("item-1").await.unwrap();
         assert_eq!(info.audio_files.len(), 3, "odd facts never cost a file");
         assert_eq!(
             info.audio_files[0].facts,
@@ -2546,7 +2548,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
 
         assert_eq!(info.chapters.len(), 2);
@@ -2574,7 +2576,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
 
         assert_eq!(info.audio_files.len(), 3);
@@ -2600,7 +2602,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
 
         assert_eq!(info.chapters.len(), 1, "a chapter missing a required field should be skipped, not fail the call");
@@ -2618,7 +2620,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let info = client.get_item_playback_info("item-1").await.unwrap();
         assert!(info.chapters.is_empty());
     }
@@ -2632,7 +2634,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let cover = client.get_item_cover("item-1").await.unwrap();
         assert_eq!(cover.bytes, vec![1, 2, 3, 4]);
         assert_eq!(cover.content_type, "image/webp");
@@ -2647,7 +2649,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let cover = client.get_item_cover("item-1").await.unwrap();
         assert_eq!(cover.content_type, "image/jpeg");
     }
@@ -2657,7 +2659,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/items/item-1/cover")).respond_with(ResponseTemplate::new(500)).mount(&server).await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_item_cover("item-1").await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_)));
     }
@@ -2673,7 +2675,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let seen = std::cell::RefCell::new(Vec::new());
         let cover = client.get_item_cover_original("item-1", |received, total| seen.borrow_mut().push((received, total))).await.unwrap();
         assert_eq!(cover.bytes.len(), 5000);
@@ -2688,7 +2690,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/items/item-1/cover")).respond_with(ResponseTemplate::new(404)).mount(&server).await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_item_cover("item-1").await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::NotFound(_)), "{err:?}");
     }
@@ -2702,7 +2704,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let file = client.get_item_file_response("item-1", "ino-1", None).await.unwrap();
         assert!(!file.resumed, "a plain 200 response was not a resumed range");
         assert_eq!(file.total_size, Some(4));
@@ -2721,7 +2723,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let file = client.get_item_file_response("item-1", "ino-1", Some(100)).await.unwrap();
         assert!(file.resumed, "a 206 response means the server actually honored the Range request");
         assert_eq!(file.total_size, Some(104), "total_size must be the whole file's size, not just this response's 4-byte body");
@@ -2740,7 +2742,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let file = client.get_item_file_response("item-1", "ino-1", Some(100)).await.unwrap();
         assert!(!file.resumed, "a 200 in response to a Range request must not be treated as resumed");
     }
@@ -2750,7 +2752,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/items/item-1/file/ino-1")).respond_with(ResponseTemplate::new(404)).mount(&server).await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_item_file_response("item-1", "ino-1", None).await.unwrap_err();
         assert!(!err.is_retryable(), "a 404 should never be retried");
         assert!(matches!(err, TrackFileError::Status(status) if status == reqwest::StatusCode::NOT_FOUND));
@@ -2761,7 +2763,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/items/item-1/file/ino-1")).respond_with(ResponseTemplate::new(503)).mount(&server).await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_item_file_response("item-1", "ino-1", None).await.unwrap_err();
         assert!(err.is_retryable(), "a 5xx should be retried");
     }
@@ -2780,7 +2782,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         client.update_media_progress("item-1", 42.5, 200.0, false).await.unwrap();
     }
 
@@ -2799,7 +2801,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.update_media_progress("item-1", 42.5, 200.0, false).await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::NotFound(_)), "a 404 means the item is gone from the server: {err:?}");
         let err = client.update_media_progress("item-2", 42.5, 200.0, false).await.unwrap_err();
@@ -2821,7 +2823,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let progress = client.get_media_progress("item-1").await.unwrap().expect("a progress record exists");
         assert_eq!(progress.library_item_id, "item-1");
         assert_eq!(progress.current_time_seconds, 123.5);
@@ -2837,7 +2839,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         assert!(client.get_media_progress("item-1").await.unwrap().is_none());
     }
 
@@ -2850,7 +2852,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_media_progress("item-1").await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_)));
     }
@@ -2910,7 +2912,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let sync = Client::new(&server.uri()).sync_local_sessions(&device_info(), &[local_session("s-1"), local_session("s-2")]).await.unwrap();
+        let sync = Client::new(&server.uri()).unwrap().sync_local_sessions(&device_info(), &[local_session("s-1"), local_session("s-2")]).await.unwrap();
         assert_eq!(sync.results.len(), 2);
         assert!(sync.results[0].success && sync.results[0].progress_synced);
         assert!(sync.results[1].is_item_missing());
@@ -2928,7 +2930,7 @@ mod tests {
             .await;
         let mut session = local_session("s-1");
         session.library_id = None;
-        Client::new(&server.uri()).sync_local_sessions(&device_info(), &[session]).await.unwrap();
+        Client::new(&server.uri()).unwrap().sync_local_sessions(&device_info(), &[session]).await.unwrap();
 
         let body: serde_json::Value = server.received_requests().await.unwrap()[0].body_json().unwrap();
         assert!(body["deviceInfo"].get("model").is_none(), "no model known: not sent at all");
@@ -2942,7 +2944,7 @@ mod tests {
         for (status, expect_not_found) in [(404, true), (405, true), (401, false), (500, false)] {
             let server = MockServer::start().await;
             Mock::given(method("POST")).and(path("/api/session/local-all")).respond_with(ResponseTemplate::new(status)).mount(&server).await;
-            let err = Client::new(&server.uri()).sync_local_sessions(&device_info(), &[local_session("s-1")]).await.unwrap_err();
+            let err = Client::new(&server.uri()).unwrap().sync_local_sessions(&device_info(), &[local_session("s-1")]).await.unwrap_err();
             match status {
                 401 => assert!(matches!(err, LibraryItemsError::Unauthorized(401))),
                 500 => assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_))),
@@ -2975,7 +2977,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let all = client.get_all_media_progress().await.unwrap();
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].library_item_id, "item-1");
@@ -2992,7 +2994,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         assert!(client.get_all_media_progress().await.unwrap().is_empty());
     }
 
@@ -3001,7 +3003,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET")).and(path("/api/me")).respond_with(ResponseTemplate::new(500)).mount(&server).await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.get_all_media_progress().await.unwrap_err();
         assert!(matches!(err, LibraryItemsError::UnexpectedResponse(_)));
     }
@@ -3019,7 +3021,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let err = client.login("jane", "hunter2").await.unwrap_err();
         assert!(matches!(err, LoginError::UnexpectedResponse(_)));
     }
@@ -3073,7 +3075,7 @@ mod tests {
     #[tokio::test]
     async fn a_refresh_the_server_never_answers_may_have_been_acted_on() {
         let url = one_shot_server(|_stream| std::thread::sleep(std::time::Duration::from_secs(60)));
-        let client = Client::new(&url);
+        let client = Client::new(&url).unwrap();
 
         let started = std::time::Instant::now();
         let err = client
@@ -3089,7 +3091,7 @@ mod tests {
     #[tokio::test]
     async fn a_refresh_cut_off_after_it_was_sent_may_have_been_acted_on() {
         let url = one_shot_server(drop);
-        let err = Client::new(&url).refresh("old-refresh").await.unwrap_err();
+        let err = Client::new(&url).unwrap().refresh("old-refresh").await.unwrap_err();
 
         assert!(err.server_may_have_acted(), "the connection closed after the request was sent: {err:?}");
     }
@@ -3097,7 +3099,7 @@ mod tests {
     #[tokio::test]
     async fn a_refresh_that_never_connected_was_not_acted_on() {
         let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let err = Client::new(&format!("http://{addr}")).refresh("old-refresh").await.unwrap_err();
+        let err = Client::new(&format!("http://{addr}")).unwrap().refresh("old-refresh").await.unwrap_err();
 
         assert!(matches!(err, LoginError::Connect(_)), "got {err:?}");
         assert!(!err.server_may_have_acted());
@@ -3108,7 +3110,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("POST")).and(path("/auth/refresh")).respond_with(ResponseTemplate::new(401)).mount(&server).await;
 
-        let err = Client::new(&server.uri()).refresh("old-refresh").await.unwrap_err();
+        let err = Client::new(&server.uri()).unwrap().refresh("old-refresh").await.unwrap_err();
 
         assert!(matches!(err, LoginError::SessionExpired));
         assert!(!err.server_may_have_acted());

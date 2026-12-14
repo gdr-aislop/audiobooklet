@@ -35,7 +35,7 @@ mod tests {
     /// the minimal smoke test that codegen actually produced a usable client.
     #[test]
     fn client_constructs_from_base_url() {
-        let _client = Client::new("http://localhost:3000");
+        let _client = Client::new("http://localhost:3000").unwrap();
     }
 
     /// Every operation the vendored spec defines should have produced a method with the same
@@ -72,7 +72,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let response = client
             .get_libraries()
             .await
@@ -94,7 +94,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let result = client.get_libraries().await;
 
         assert!(result.is_err(), "a 500 response should surface as an error");
@@ -129,7 +129,7 @@ mod tests {
             .mount(&server)
             .await;
 
-        let client = Client::new(&server.uri());
+        let client = Client::new(&server.uri()).unwrap();
         let library = client
             .get_library_by_id(&library_id.parse().unwrap(), None, None)
             .await

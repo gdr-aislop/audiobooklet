@@ -160,7 +160,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_items(&mock_server.uri(), &["item-1", "item-2"]).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
         sync_library_series(&pool, &api, &server_id, "lib-1").await.unwrap();
 
         let info = series_info_for_item(&pool, &server_id, "item-2").await.unwrap().unwrap();
@@ -206,7 +206,7 @@ mod tests {
             .expect(1).mount(&mock_server).await;
 
         let (pool, server_id) = pool_with_items(&mock_server.uri(), &["item-1", "item-2", "item-3", "item-4", "item-5"]).await;
-        sync_library_series(&pool, &abs_api::Client::new(&mock_server.uri()), &server_id, "lib-1").await.unwrap();
+        sync_library_series(&pool, &abs_api::Client::new(&mock_server.uri()).unwrap(), &server_id, "lib-1").await.unwrap();
 
         let stored = series_books::list_for_server(&pool, &server_id).await.unwrap();
         let got: Vec<(&str, &str, Option<&str>)> = stored.iter().map(|m| (m.series_name.as_str(), m.item_id.as_str(), m.sequence.as_deref())).collect();
@@ -231,7 +231,7 @@ mod tests {
                 .mount(&mock_server).await;
 
             let (pool, server_id) = pool_with_items(&mock_server.uri(), &["item-1", "item-2", "item-3", "item-4", "item-5"]).await;
-            sync_library_series(&pool, &abs_api::Client::new(&mock_server.uri()), &server_id, "lib-1").await.expect("a failing numbers request must not fail the series sync");
+            sync_library_series(&pool, &abs_api::Client::new(&mock_server.uri()).unwrap(), &server_id, "lib-1").await.expect("a failing numbers request must not fail the series sync");
 
             let stored = series_books::list_for_server(&pool, &server_id).await.unwrap();
             let got: Vec<(&str, &str, Option<&str>)> = stored.iter().map(|m| (m.series_name.as_str(), m.item_id.as_str(), m.sequence.as_deref())).collect();
@@ -253,7 +253,7 @@ mod tests {
         Mock::given(method("GET")).and(path("/api/libraries/lib-1/items")).respond_with(ResponseTemplate::new(200)).expect(0).mount(&mock_server).await;
 
         let (pool, server_id) = pool_with_items(&mock_server.uri(), &["item-1"]).await;
-        sync_library_series(&pool, &abs_api::Client::new(&mock_server.uri()), &server_id, "lib-1").await.unwrap();
+        sync_library_series(&pool, &abs_api::Client::new(&mock_server.uri()).unwrap(), &server_id, "lib-1").await.unwrap();
         assert_eq!(series_info_for_item(&pool, &server_id, "item-1").await.unwrap().unwrap().sequence.as_deref(), Some("1"));
     }
 
@@ -273,7 +273,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_items(&mock_server.uri(), &["item-1", "item-2"]).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         sync_library_series(&pool, &api, &server_id, "lib-1").await.unwrap();
         sync_library_series(&pool, &api, &server_id, "lib-1").await.unwrap();

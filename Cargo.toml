@@ -16,11 +16,11 @@ repository = "https://github.com/gdr-aislop/audiobooklet"
 
 [workspace.dependencies]
 # Generated API client build chain
-progenitor = "0.9"
-progenitor-client = "0.9"
+progenitor = "0.17"
+progenitor-client = "0.17"
 openapiv3 = "2"
-syn = "2"
-prettyplease = "0.2"
+syn = "3"
+prettyplease = "0.3"
 
 # Shared runtime/data deps
 # `net` backs `abs_core::connection::probe_reachable`'s TCP reachability check (the Connection
@@ -30,12 +30,14 @@ futures = "0.3"
 # `native-tls` is the backend already in use via reqwest's default features; naming it
 # explicitly additionally unlocks the client-certificate API (`ClientBuilder::identity`,
 # `Identity::from_pkcs12_der`) the Connection page's mTLS setting needs.
-reqwest = { version = "0.12", features = ["json", "stream", "native-tls"] }
+# 0.13 made rustls the default TLS stack; `default-features = false` keeps native-tls, and the rest
+# of 0.12's default set (`charset`, `http2`, `system-proxy`) is named so behaviour is unchanged.
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "native-tls", "charset", "http2", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["serde", "v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-schemars = "0.8"
+schemars = "1"
 thiserror = "2"
 tracing = "0.1"
 # NFD decomposition + combining-mark stripping for diacritic-insensitive search

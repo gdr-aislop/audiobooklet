@@ -425,7 +425,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server(&mock_server.uri()).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let synced = sync_libraries(&pool, &api, &server_id).await.unwrap();
         assert_eq!(synced.len(), 2);
@@ -453,7 +453,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server(&mock_server.uri()).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         sync_libraries(&pool, &api, &server_id).await.unwrap();
         sync_libraries(&pool, &api, &server_id).await.unwrap();
@@ -480,7 +480,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server(&mock_server.uri()).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let synced = sync_libraries(&pool, &api, &server_id).await.unwrap();
         assert_eq!(synced.len(), 1, "only the well-formed library should be synced");
@@ -496,7 +496,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server(&mock_server.uri()).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let result = sync_libraries(&pool, &api, &server_id).await;
         assert!(
@@ -519,7 +519,7 @@ mod tests {
     async fn a_refused_connection_is_unreachable_not_an_unexpected_response() {
         let url = closed_port_url();
         let (pool, server_id) = pool_with_server_and_library(&url, "lib-1").await;
-        let api = abs_api::Client::new(&url);
+        let api = abs_api::Client::new(&url).unwrap();
 
         let libraries = sync_libraries(&pool, &api, &server_id).await;
         assert!(matches!(libraries, Err(CoreError::Unreachable(_))), "libraries: {libraries:?}");
@@ -540,7 +540,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server(&mock_server.uri()).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let result = sync_libraries(&pool, &api, &server_id).await;
         assert!(
@@ -563,7 +563,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let result = sync_items_for_library(&pool, &api, &server_id, "lib-1").await;
         assert!(matches!(result, Err(CoreError::Auth)));
@@ -585,7 +585,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server(&mock_server.uri()).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         sync_libraries(&pool, &api, &server_id).await.unwrap();
 
@@ -616,7 +616,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let synced = sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
         assert_eq!(synced, 2);
@@ -649,7 +649,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
         sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
 
         let stored = items::list_for_library(&pool, &server_id, "lib-1").await.unwrap();
@@ -675,7 +675,7 @@ mod tests {
             .up_to_n_times(1);
         first.mount(&mock_server).await;
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
         sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
 
         let extras = items::get_extras(&pool, &server_id, "item-1").await.unwrap();
@@ -732,7 +732,7 @@ mod tests {
     async fn batched_and_unbatched_syncs_store_identical_rows() {
         let mock_server = MockServer::start().await;
         mock_list(&mock_server, big_list(250)).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let mut snapshots = Vec::new();
         for batch_size in [None, Some(100), Some(1), Some(1000)] {
@@ -758,7 +758,7 @@ mod tests {
     async fn a_failed_chunk_rolls_back_whole_and_the_next_sync_completes() {
         let mock_server = MockServer::start().await;
         mock_list(&mock_server, big_list(250)).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
         // The extras write of book 150 (in the second chunk of 100) fails.
         sqlx::query("CREATE TRIGGER fail_one BEFORE UPDATE OF subtitle ON items WHEN NEW.id = 'item-150' BEGIN SELECT RAISE(ABORT, 'disk said no'); END")
@@ -784,7 +784,7 @@ mod tests {
     async fn without_batching_a_failure_keeps_the_books_before_it() {
         let mock_server = MockServer::start().await;
         mock_list(&mock_server, big_list(30)).await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
         sqlx::query("CREATE TRIGGER fail_one BEFORE UPDATE OF subtitle ON items WHEN NEW.id = 'item-020' BEGIN SELECT RAISE(ABORT, 'no'); END")
             .execute(&pool)
@@ -827,7 +827,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
         sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
@@ -851,7 +851,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let synced = sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
         assert_eq!(synced, 1, "only the well-formed item should be synced");
@@ -867,7 +867,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         let result = sync_items_for_library(&pool, &api, &server_id, "lib-1").await;
         assert!(result.is_err());
@@ -888,7 +888,7 @@ mod tests {
             .await;
 
         let (pool, server_id) = pool_with_server_and_library(&mock_server.uri(), "lib-1").await;
-        let api = abs_api::Client::new(&mock_server.uri());
+        let api = abs_api::Client::new(&mock_server.uri()).unwrap();
 
         sync_items_for_library(&pool, &api, &server_id, "lib-1").await.unwrap();
 

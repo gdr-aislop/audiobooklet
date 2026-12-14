@@ -489,7 +489,7 @@ mod tests {
             progress::set(&pool, &account_id, &server_id, &format!("item-{n}"), 160.0, false).await.unwrap();
         }
 
-        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap();
+        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap();
         assert_eq!(report, SendReport { sent: 3, progress_updated: 3, ..Default::default() });
         assert_eq!(listening_sessions::count_dirty(&pool, &account_id, &server_id).await.unwrap(), 0);
         assert!(progress::list_needing_push(&pool, &account_id).await.unwrap().is_empty(), "the session carried the position");
@@ -503,7 +503,7 @@ mod tests {
         assert_eq!(first["timeListening"], 60.0);
 
         // Nothing dirty: nothing sent.
-        let again = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap();
+        let again = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap();
         assert!(again.is_empty());
     }
 
@@ -515,7 +515,7 @@ mod tests {
         for n in 0..(MAX_BATCH + 10) {
             listening_sessions::save(&pool, &row(&format!("s-{n}"), &account_id, &server_id, "item-1", 1_000 + n)).await.unwrap();
         }
-        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap();
+        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap();
         assert_eq!(report.sent, (MAX_BATCH + 10) as usize);
         let sizes: Vec<usize> = server
             .received_requests()
@@ -546,7 +546,7 @@ mod tests {
         }
         progress::set(&pool, &account_id, &server_id, "item-2", 160.0, false).await.unwrap();
 
-        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap();
+        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap();
         assert_eq!(report, SendReport { sent: 2, progress_updated: 1, server_newer: 1, dropped: 1, refused: 1, fell_back: false });
         assert!(listening_sessions::get(&pool, "gone").await.unwrap().is_none());
         let dirty: Vec<String> = listening_sessions::list_dirty(&pool, &account_id, &server_id, 50).await.unwrap().into_iter().map(|s| s.id).collect();
@@ -568,7 +568,7 @@ mod tests {
         listening_sessions::save(&pool, &older).await.unwrap();
         listening_sessions::save(&pool, &row("newer", &account_id, &server_id, "item-1", 2_000)).await.unwrap();
 
-        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap();
+        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap();
         assert!(report.fell_back);
         let patch = server.received_requests().await.unwrap().into_iter().find(|r| r.method.as_str() == "PATCH").unwrap();
         assert_eq!(patch.body_json::<serde_json::Value>().unwrap()["currentTime"], 160.0, "the newest session's position");
@@ -582,9 +582,9 @@ mod tests {
         let (pool, server_id, account_id) = pool_with_books(&server.uri(), 1).await;
         listening_sessions::save(&pool, &row("s-1", &account_id, &server_id, "item-1", 1_000)).await.unwrap();
 
-        let err = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap_err();
+        let err = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap_err();
         assert!(matches!(err, CoreError::Auth));
-        let err = send_pending(&pool, &abs_api::Client::new("http://127.0.0.1:9"), &device(), &account_id, &server_id).await.unwrap_err();
+        let err = send_pending(&pool, &abs_api::Client::new("http://127.0.0.1:9").unwrap(), &device(), &account_id, &server_id).await.unwrap_err();
         assert!(matches!(err, CoreError::Unreachable(_)), "{err:?}");
         assert_eq!(listening_sessions::count_dirty(&pool, &account_id, &server_id).await.unwrap(), 1);
     }
@@ -617,7 +617,7 @@ mod tests {
         let now = chrono::Utc::now().timestamp_millis();
         listening_sessions::save(&pool, &row("s-1", &account_id, &server_id, "item-1", now)).await.unwrap();
 
-        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()), &device(), &account_id, &server_id).await.unwrap();
+        let report = send_pending(&pool, &abs_api::Client::new(&server.uri()).unwrap(), &device(), &account_id, &server_id).await.unwrap();
         assert_eq!(report.progress_updated, 1, "{report:?}");
         assert_eq!(server.received_requests().await.unwrap().len(), 2);
         let offset = clock_offsets().lock().unwrap().offset_ms(&server_id).unwrap();
