@@ -740,12 +740,24 @@ pub(crate) mod tests {
         assert!(!commit.is_empty(), "commit must not be empty (should be at least \"unknown\")");
 
         assert!(!version.is_empty(), "version must not be empty");
-        let parts: Vec<&str> = version.split('.').collect();
+        // "1.0.0" or a release candidate such as "1.0.0-rc1": a numeric dotted core, then an
+        // optional pre-release suffix after the first hyphen.
+        let (core, pre_release) = match version.split_once('-') {
+            Some((core, pre)) => (core, Some(pre)),
+            None => (version, None),
+        };
+        let parts: Vec<&str> = core.split('.').collect();
         assert!(parts.len() >= 2, "version should be dotted, got: {version}");
         assert!(
             parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())),
             "version should be numeric and dotted, got: {version}"
         );
+        if let Some(pre) = pre_release {
+            assert!(
+                !pre.is_empty() && pre.chars().all(|c| c.is_ascii_alphanumeric() || c == '.'),
+                "a pre-release suffix should be alphanumeric, got: {version}"
+            );
+        }
     }
 
     /// The capture-phase accelerator table must never carry a bare key: GTK4 runs those ahead of
